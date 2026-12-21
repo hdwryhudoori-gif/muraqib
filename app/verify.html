@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TESTERA | التحقق من تقرير</title>
+<style>
+body{margin:0;background:#0e1a2b;color:#0e1a2b;font:16px/1.6 system-ui,Tahoma,sans-serif;display:grid;place-items:center;min-height:100vh;padding:16px;box-sizing:border-box}
+.c{background:#fff;border-radius:16px;padding:24px;max-width:460px;width:100%}h1{margin:0;font-size:22px;letter-spacing:3px}
+.ok{background:#e3f6ed;color:#0a8f5a;border-radius:10px;padding:10px;font-weight:700;margin:12px 0}.bad{background:#fdeaec;color:#d1343f;border-radius:10px;padding:10px;font-weight:700;margin:12px 0}
+td{padding:6px 4px;border-bottom:1px solid #e2e7ee}table{width:100%;border-collapse:collapse}td:first-child{color:#5d6b7c}
+input{width:100%;font:inherit;padding:10px;border:1px solid #cdd5df;border-radius:9px;box-sizing:border-box}button{font:inherit;font-weight:600;margin-top:8px;background:#00a86b;color:#fff;border:0;border-radius:9px;padding:10px 16px}
+</style>
+</head>
+<body>
+<div class="c"><h1>TESTERA</h1><p>التحقق من صحة تقرير فحص</p><div id="r"></div>
+<form id="f"><input name="c" placeholder="رمز التقرير" dir="ltr" required><button>تحقق</button></form></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+{
+  const C = window.TESTERA_CONFIG; let K = C.key; try { K = K || localStorage.getItem('testera_key'); } catch (e) {}
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const T = { excellent: 'ممتاز', very_good: 'جيد جداً', good: 'جيد', needs_repair: 'يحتاج صيانة', unfit: 'غير صالح للبيع قبل الإصلاح' };
+  const B = { excellent: 'ممتازة', very_good: 'جيدة جداً', good: 'جيدة', weak: 'ضعيفة', replace: 'تحتاج استبدالاً', unverifiable: 'تعذر التحقق' };
+  const r = document.getElementById('r');
+  async function check(code) {
+    if (!K) { r.innerHTML = '<div class="bad">لم يُضبط اتصال الخادم لهذه الصفحة.</div>'; return; }
+    const sb = supabase.createClient(C.url, K);
+    const { data, error } = await sb.rpc('tx_verify', { p_code: code });
+    if (error || !data) { r.innerHTML = '<div class="bad">لا يوجد تقرير بهذا الرمز. قد يكون التقرير غير صحيح.</div>'; return; }
+    r.innerHTML = `<div class="ok">تقرير صحيح صادر من ${esc(data.shop)}</div><table>
+      <tr><td>رقم الطلب</td><td dir="ltr">${esc(data.order_no)}</td></tr><tr><td>تاريخ الإصدار</td><td>${new Date(data.issued_at).toLocaleString('ar-SA')}</td></tr>
+      <tr><td>الجهاز</td><td>${esc(data.model)} ${data.storage_gb ? data.storage_gb + 'GB' : ''}</td></tr>
+      <tr><td>آخر أرقام IMEI / التسلسلي</td><td dir="ltr">…${esc(data.imei_tail || '—')} / …${esc(data.serial_tail || '—')}</td></tr>
+      <tr><td>التقييم الخارجي</td><td>${esc(data.external || '—')}</td></tr><tr><td>التقييم التقني</td><td>${esc(T[data.technical] || '—')}</td></tr>
+      <tr><td>التقييم النهائي</td><td>${esc(T[data.final] || '—')}</td></tr><tr><td>البطارية</td><td>${esc(B[data.battery_class] || '—')}</td></tr>
+      ${(data.critical || []).length ? `<tr><td>عيوب حرجة</td><td style="color:#d1343f">${data.critical.map(esc).join(' · ')}</td></tr>` : ''}</table>`;
+  }
+  const c = new URLSearchParams(location.search).get('c');
+  if (c) check(c);
+  document.getElementById('f').onsubmit = e => { e.preventDefault(); check(new FormData(e.target).get('c').trim()); };
+}
+</script>
+</body>
+</html>
