@@ -148,9 +148,9 @@ async function intake() {
     <div class="f"><label>رقم الجوال *</label><input name="phone" required dir="ltr" inputmode="tel"></div>
     <div class="f"><label>اسم العميل *</label><input name="cname" required></div>
     <div class="f"><label>رقم الهوية (اختياري حسب سياسة المحل)</label><input name="nid" dir="ltr"></div></div>
-   <h2>الجهاز</h2><p class="muted small">يمكن ترك الرقم التسلسلي وIMEI فارغين، وسيقرأهما الفحص عبر USB.</p><div class="grid">
-    <div class="f"><label>الموديل *</label><select name="pt" required><option value="">اختر</option>${models.map(m => `<option value="${esc(m.product_type)}">${esc(m.marketing_name)}</option>`).join('')}</select></div>
-    <div class="f"><label>السعة</label><select name="gb"><option value="">—</option>${[64, 128, 256, 512, 1024].map(g => `<option>${g}</option>`).join('')}</select></div>
+   <h2>الجهاز</h2><div class="alert info">إذا الجهاز يشتغل: اترك بيانات الجهاز فارغة. بعد التسجيل يبدأ الفحص عبر USB تلقائياً ويقرأ الموديل والسعة واللون وIMEI والرقم التسلسلي. اختر الموديل يدوياً فقط إذا الجهاز لا يعمل.</div><div class="grid">
+    <div class="f"><label>الموديل (يُقرأ تلقائياً)</label><select name="pt"><option value="">يُقرأ من USB</option>${models.map(m => `<option value="${esc(m.product_type)}">${esc(m.marketing_name)}</option>`).join('')}</select></div>
+    <div class="f"><label>السعة (تُقرأ تلقائياً)</label><select name="gb"><option value="">تُقرأ من USB</option>${[64, 128, 256, 512, 1024].map(g => `<option>${g}</option>`).join('')}</select></div>
     <div class="f"><label>اللون</label><input name="color"></div>
     <div class="f"><label>IMEI</label><input name="imei" dir="ltr" inputmode="numeric"></div>
     <div class="f"><label>الرقم التسلسلي</label><input name="serial" dir="ltr"></div>
@@ -185,10 +185,11 @@ async function intake() {
     if (dev) await q(sb.from('devices').update(Object.fromEntries(Object.entries(devData).filter(([, v]) => v != null))).eq('id', dev.id));
     else dev = await q(sb.from('devices').insert(devData).select().single());
     const o = await q(sb.from('orders').insert({ flow: f.flow, customer_id: c.id, device_id: dev.id, parent_order_id: parent?.id || null,
-      received_condition: f.cond || null, customer_notes: f.notes || null, powers_on: f.on === 'true', testable: f.testable === 'true' }).select().single());
+      received_condition: f.cond || null, customer_notes: f.notes || null, powers_on: f.on === 'true', testable: f.testable === 'true', agent_pending: f.on === 'true' && f.testable === 'true' }).select().single());
     toast('تم تسجيل الطلب ' + o.order_no);
     window.open(`report.html?id=${o.id}&doc=receipt`, '_blank');
     location.hash = '#/o/' + o.id;
+    if (o.agent_pending) { toast('وصّل الآيفون بكمبيوتر المحل الآن: الفحص يبدأ تلقائياً'); pollAgent(o.id); }
   };
 }
 
