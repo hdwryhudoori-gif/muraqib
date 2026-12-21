@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>TESTERA | الفحص التفاعلي</title>
+<style>
+:root{--ink:#0e1a2b;--acc:#00a86b;--bad:#d1343f;--mut:#5d6b7c}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none}
+body{margin:0;background:#f4f6f8;color:var(--ink);font:16px/1.5 -apple-system,system-ui,Tahoma,sans-serif;overscroll-behavior:none}
+header{background:var(--ink);color:#fff;padding:14px 16px}header b{letter-spacing:3px;font-size:18px}header div{font-size:13px;color:#c9d3df}
+main{padding:14px;max-width:560px;margin:auto}.t{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px;display:flex;gap:10px;align-items:center}
+.t div{flex:1}.t small{display:block;color:var(--mut);font-size:13px}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:11px 16px;background:var(--acc);color:#fff;min-height:44px}
+button.sec{background:#e6eaef;color:var(--ink)}button.bad{background:var(--bad)}
+.p{font-size:12.5px;font-weight:700;padding:2px 9px;border-radius:99px;background:#eef1f4;color:#6b7785;white-space:nowrap}
+.p.pass{background:#e3f6ed;color:#0a8f5a}.p.fail{background:#fdeaec;color:#d1343f}.p.review{background:#fff3df;color:#b86e00}.p.unavailable{background:#f1ecff;color:#6941c6}
+#full{position:fixed;inset:0;z-index:10;display:none;background:#000;touch-action:none}
+#grid{position:absolute;inset:0;display:grid}#grid i{border:1px solid #ffffff22;background:#1a2433}#grid i.on{background:var(--acc)}
+.ov{position:fixed;inset:auto 0 0 0;z-index:20;background:#fffffff2;padding:14px;display:none;flex-wrap:wrap;gap:8px;justify-content:center;text-align:center}
+.ov p{width:100%;margin:0 0 6px;font-weight:600}
+video{width:100%;border-radius:12px;background:#000;max-height:60vh}
+.msg{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px}
+</style>
+</head>
+<body>
+<header><b>TESTERA</b><div id="hd">جاري التحميل…</div></header>
+<main id="m"></main>
+<div id="full"></div>
+<div class="ov" id="ov"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+{
+const C = window.TESTERA_CONFIG; let K = C.key; try { K = K || localStorage.getItem('testera_key'); } catch (e) {}
+const token = new URLSearchParams(location.search).get('t');
+const m = document.getElementById('m'), full = document.getElementById('full'), ov = document.getElementById('ov');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ST = { pass: 'سليم', fail: 'يوجد خلل', review: 'يحتاج مراجعة', unavailable: 'تعذر', not_run: 'لم يتم' };
+let sb, info;
+
+async function load() {
+  if (!K) { m.innerHTML = '<div class="msg">لم يُضبط الاتصال بالخادم في config.js. اطلب من المحل إعداده.</div>'; return; }
+  sb = supabase.createClient(C.url, K);
+  const { data, error } = await sb.rpc('tx_check_info', { p_token: token });
+  if (error || !data) { m.innerHTML = '<div class="msg">رابط الفحص غير صالح.</div>'; return; }
+  info = data;
+  document.getElementById('hd').textContent = `${data.shop} · طلب ${data.order_no} · ${data.model || ''}`;
+  if (!data.open) { m.innerHTML = '<div class="msg">هذا الطلب مغلق.</div>'; return; }
+  m.innerHTML = '<div class="msg">هذه الصفحة تفحص الجهاز الذي تفتحها عليه. نفّذ كل اختبار، والنتيجة تُرسل للمحل مباشرة. لا تُرسل أي نتيجة بدون تنفيذ الاختبار.</div>' +
+    data.tests.map(t => `<div class="t"><div><b>${esc(t.name)}</b><small>${esc(t.how)}</small></div><span class="p ${t.status || ''}">${ST[t.status || 'not_run']}</span>
+      <button data-c="${t.code}">${t.status ? 'إعادة' : 'ابدأ'}</button></div>`).join('');
+  m.querySelectorAll('[data-c]').forEach(b => b.onclick = () => (T[b.dataset.c] || (() => alert('غير مدعوم')))());
+}
+async function send(code, status, value) {
+  const { error } = await sb.rpc('tx_check_submit', { p_token: token, p_code: code, p_status: status, p_value: value || null });
+  if (error) alert('تعذر الإرسال: ' + error.message);
+  closeFull(); load();
+}
+function choose(text, opts) { // opts: [[label, status, value, cls]]
+  ov.innerHTML = `<p>${esc(text)}</p>` + opts.map((o, i) => `<button class="${o[3] || ''}" data-i="${i}">${esc(o[0])}</button>`).join('');
+  ov.style.display = 'flex';
+  return new Promise(res => ov.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { ov.style.display = 'none'; res(opts[+b.dataset.i]); }));
+}
+function openFull(html) { full.innerHTML = html; full.style.display = 'block'; try { document.documentElement.requestFullscreen?.(); } catch (e) {} }
+function closeFull() { full.style.display = 'none'; full.innerHTML = ''; ov.style.display = 'none'; try { document.exitFullscreen?.(); } catch (e) {} }
+
+const T = {
+  scr_touch() {
+    const cols = 8, rows = 15;
+    openFull(`<div id="grid" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">${'<i></i>'.repeat(cols * rows)}</div>`);
+    const g = document.getElementById('grid'), cells = [...g.children];
+    const hit = (x, y) => { const e = document.elementFromPoint(x, y); if (e && e.parentNode === g) e.classList.add('on'); };
+    g.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.touches) hit(t.clientX, t.clientY); }, { passive: false });
+    g.addEventListener('touchstart', e => { e.preventDefault(); for (const t of e.touches) hit(t.clientX, t.clientY); }, { passive: false });
+    g.addEventListener('pointermove', e => { if (e.buttons) hit(e.clientX, e.clientY); });
+    setTimeout(() => choose('مرّر إصبعك على كل المربعات حتى تصبح خضراء، ثم اضغط إنهاء.', [['إنهاء', 'done']]).then(() => {
+      const on = cells.filter(c => c.classList.contains('on')).length, cov = Math.round(on / cells.length * 100);
+      send('scr_touch', cov === 100 ? 'pass' : 'fail', { coverage: cov, dead: cells.length - on, cells: cells.length });
+    }), 300);
+  },
+  scr_multitouch() {
+    openFull('<div id="mt" style="position:absolute;inset:0;color:#fff;display:grid;place-items:center;font-size:42px;font-weight:700">0</div>');
+    let max = 0; const el = document.getElementById('mt');
+    const f = e => { e.preventDefault(); max = Math.max(max, e.touches.length); el.textContent = `${e.touches.length} (أقصى ${max})`; };
+    el.addEventListener('touchstart', f, { passive: false }); el.addEventListener('touchmove', f, { passive: false });
+    choose('ضع 3 أصابع أو أكثر على الشاشة معاً.', [['إنهاء', 'done']]).then(() => send('scr_multitouch', max >= 3 ? 'pass' : (max ? 'fail' : 'unavailable'), { max }));
+  },
+  async scr_colors() {
+    const colors = [['#ff0000', 'أحمر'], ['#00ff00', 'أخضر'], ['#0000ff', 'أزرق'], ['#ffffff', 'أبيض'], ['#000000', 'أسود'], ['#808080', 'رمادي (للبقع والاحتراق)']];
+    for (const [c, n] of colors) {
+      openFull(`<div style="position:absolute;inset:0;background:${c}"></div>`);
+      await choose(`${n}: افحص الشاشة بحثاً عن بكسلات ميتة أو بقع أو آثار احتراق.`, [['التالي', 'n', null, 'sec']]);
+    }
+    const r = await choose('النتيجة؟', [['لا توجد مشاكل', 'pass'], ['بكسلات ميتة', 'fail', { issue: 'dead_pixels' }, 'bad'], ['بقع', 'fail', { issue: 'spots' }, 'bad'],
+      ['آثار احتراق Burn-in', 'fail', { issue: 'burn_in' }, 'bad'], ['غير متأكد', 'review', { issue: 'unsure' }, 'sec']]);
+    send('scr_colors', r[1], r[2] || { checked: colors.length });
+  },
+  cam_front() { camera('cam_front', 'user'); }, cam_rear() { camera('cam_rear', 'environment'); },
+  async aud_speaker() {
+    try {
+      const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+      o.frequency.value = 880; g.gain.value = .5; o.connect(g).connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 2500);
+    } catch (e) { return send('aud_speaker', 'unavailable', { error: String(e) }); }
+    const r = await choose('ارفع الصوت وألغِ الصامت. هل سمعت النغمة بوضوح من السماعة السفلية؟', [['واضحة', 'pass'], ['فيها تشويش', 'fail', { issue: 'distorted' }, 'bad'],
+      ['لم أسمع شيئاً', 'fail', { issue: 'no_sound' }, 'bad'], ['إعادة', 'again', null, 'sec']]);
+    r[1] === 'again' ? T.aud_speaker() : send('aud_speaker', r[1], r[2]);
+  },
+  async aud_mic() {
+    let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { return send('aud_mic', 'unavailable', { error: e.name }); }
+    const rec = new MediaRecorder(st), ch = []; rec.ondataavailable = e => ch.push(e.data);
+    ov.innerHTML = '<p>تحدّث الآن… (3 ثوانٍ)</p>'; ov.style.display = 'flex';
+    rec.start(); await new Promise(r => setTimeout(r, 3000)); rec.stop(); await new Promise(r => rec.onstop = r); st.getTracks().forEach(t => t.stop());
+    const au = new Audio(URL.createObjectURL(new Blob(ch, { type: rec.mimeType }))); au.play().catch(() => {});
+    const r = await choose('يُعاد تشغيل التسجيل. هل الصوت واضح؟', [['واضح', 'pass'], ['ضعيف أو مشوش', 'fail', { issue: 'weak' }, 'bad'], ['لا يوجد صوت', 'fail', { issue: 'silent' }, 'bad'], ['إعادة', 'again', null, 'sec']]);
+    r[1] === 'again' ? T.aud_mic() : send('aud_mic', r[1], r[2]);
+  },
+  sen_gyro() { sensor('sen_gyro', 'deviceorientation', e => [e.beta, e.gamma], 'أدر الجهاز في كل الاتجاهات', 20); },
+  sen_accel() { sensor('sen_accel', 'devicemotion', e => { const a = e.accelerationIncludingGravity || {}; return [a.x, a.y, a.z]; }, 'هز الجهاز بلطف', 3); },
+  sen_compass() {
+    sensor('sen_compass', 'deviceorientation', e => [e.webkitCompassHeading ?? (e.absolute ? e.alpha : null)], 'أدر الجهاز أفقياً حول نفسه', 30);
+  },
+  con_gps() {
+    if (!navigator.geolocation) return send('con_gps', 'unavailable', { error: 'no_api' });
+    ov.innerHTML = '<p>جاري تحديد الموقع… اسمح بالوصول إلى الموقع.</p>'; ov.style.display = 'flex';
+    navigator.geolocation.getCurrentPosition(p => send('con_gps', p.coords.accuracy <= 100 ? 'pass' : 'review', { accuracy: p.coords.accuracy }),
+      e => send('con_gps', e.code === 1 ? 'unavailable' : 'fail', { error: e.message, code: e.code }), { enableHighAccuracy: true, timeout: 20000 });
+  },
+};
+async function camera(code, facing) {
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing } } }); }
+  catch (e) { try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }); } catch (e2) { return send(code, 'unavailable', { error: e2.name }); } }
+  openFull('<video id="v" playsinline autoplay muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-height:none;border-radius:0"></video>');
+  const v = document.getElementById('v'); v.srcObject = st;
+  const s = st.getVideoTracks()[0].getSettings();
+  const r = await choose('هل الصورة واضحة بدون ضباب أو بقع أو اهتزاز؟', [['واضحة', 'pass'], ['ضبابية / بقع', 'fail', { issue: 'blur' }, 'bad'], ['اهتزاز / تشويش', 'fail', { issue: 'shake_noise' }, 'bad'],
+    ['شاشة سوداء', 'fail', { issue: 'black' }, 'bad'], ['غير متأكد', 'review', null, 'sec']]);
+  st.getTracks().forEach(t => t.stop());
+  send(code, r[1], { ...(r[2] || {}), width: s.width, height: s.height });
+}
+async function sensor(code, ev, read, hint, minRange) {
+  try { const P = ev === 'devicemotion' ? window.DeviceMotionEvent : window.DeviceOrientationEvent;
+    if (P?.requestPermission && (await P.requestPermission()) !== 'granted') return send(code, 'unavailable', { error: 'permission_denied' }); }
+  catch (e) { return send(code, 'unavailable', { error: String(e) }); }
+  const lo = [], hi = []; let n = 0;
+  const h = e => { const v = read(e); if (v.some(x => x == null)) return; n++; v.forEach((x, i) => { lo[i] = Math.min(lo[i] ?? x, x); hi[i] = Math.max(hi[i] ?? x, x); }); };
+  window.addEventListener(ev, h);
+  ov.innerHTML = `<p>${hint} (5 ثوانٍ)</p>`; ov.style.display = 'flex';
+  await new Promise(r => setTimeout(r, 5000)); window.removeEventListener(ev, h); ov.style.display = 'none';
+  const range = Math.max(0, ...hi.map((x, i) => x - lo[i]));
+  if (!n) return send(code, 'unavailable', { error: 'no_readings' });
+  send(code, range >= minRange ? 'pass' : 'fail', { readings: n, range: Math.round(range * 10) / 10 });
+}
+load();
+}
+</script>
+</body>
+</html>
