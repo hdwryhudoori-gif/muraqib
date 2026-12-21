@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>فاحص</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{--bg:#0f1115;--card:#181b22;--line:#262a33;--txt:#eef0f4;--mut:#9aa1ad;--acc:#2ecc8f;--warn:#f5a524;--bad:#ef4d5a;--blue:#4c8dff}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"SF Arabic","Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--txt);min-height:100vh}
+  header{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid var(--line)}
+  header h1{margin:0;font-size:22px;letter-spacing:.5px}
+  header h1 span{color:var(--acc)}
+  header button{background:none;border:1px solid var(--line);color:var(--mut);padding:8px 14px;border-radius:10px;font:inherit;cursor:pointer}
+  main{max-width:980px;margin:0 auto;padding:24px}
+  .hide{display:none!important}
+  .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:40px}
+  .mode{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:38px 20px;text-align:center;cursor:pointer;transition:.15s;font:inherit;color:inherit}
+  .mode:hover{border-color:var(--acc);transform:translateY(-2px)}
+  .mode .ic{font-size:46px}
+  .mode h2{margin:14px 0 6px;font-size:24px}
+  .mode p{margin:0;color:var(--mut);font-size:15px}
+  .lead{text-align:center;color:var(--mut);font-size:18px;margin-top:30px}
+  .wait{text-align:center;margin-top:80px}
+  .pulse{width:120px;height:120px;border-radius:50%;margin:0 auto 26px;border:3px solid var(--acc);animation:p 1.4s infinite;display:grid;place-items:center;font-size:48px}
+  @keyframes p{0%{box-shadow:0 0 0 0 rgba(46,204,143,.5)}100%{box-shadow:0 0 0 40px rgba(46,204,143,0)}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:16px}
+  .card h3{margin:0 0 14px;font-size:17px;color:var(--mut);font-weight:600}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .kv{background:#11141a;border-radius:12px;padding:12px 14px}
+  .kv b{display:block;font-size:13px;color:var(--mut);font-weight:500;margin-bottom:4px}
+  .kv span{font-size:18px;font-weight:600}
+  .ok{color:var(--acc)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+  .issue{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+  .issue:last-child{border:0}
+  .dot{width:10px;height:10px;border-radius:50%;margin-top:7px;flex:none}
+  .flags{display:flex;flex-wrap:wrap;gap:10px}
+  .flag{border:1px solid var(--line);background:#11141a;color:var(--txt);border-radius:999px;padding:10px 16px;font:inherit;cursor:pointer}
+  .flag.on{background:var(--bad);border-color:var(--bad)}
+  .price{font-size:44px;font-weight:800;color:var(--acc);margin:6px 0}
+  .row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line)}
+  .row:last-child{border:0}
+  .btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+  .btn{background:var(--acc);color:#05140d;border:0;border-radius:12px;padding:14px 22px;font:inherit;font-weight:700;cursor:pointer}
+  .btn.sec{background:#232833;color:var(--txt)}
+  .banner{background:rgba(239,77,90,.12);border:1px solid var(--bad);color:#ffb3b9;border-radius:14px;padding:14px 16px;margin-bottom:16px;font-weight:600}
+  .bar{height:12px;background:#11141a;border-radius:99px;overflow:hidden;margin-top:8px}
+  .bar i{display:block;height:100%;border-radius:99px}
+  input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#11141a;color:var(--txt);font:inherit;margin:6px 0 14px;direction:ltr;text-align:left}
+  label{color:var(--mut);font-size:14px}
+  @media(max-width:700px){.modes{grid-template-columns:1fr}}
+  @media print{body{background:#fff;color:#000}header .no,.btns,.flags-card{display:none}.card{border-color:#ccc;background:#fff}.kv{background:#f4f4f4}}
+</style>
+</head>
+<body>
+<header>
+  <h1>فـا<span>حص</span></h1>
+  <div class="no"><button id="homeBtn">فحص جديد</button> <button id="cfgBtn">الإعدادات</button></div>
+</header>
+<main>
+
+  <!-- settings -->
+  <section id="vSettings" class="hide card">
+    <h3>إعدادات الاتصال</h3>
+    <label>رابط المشروع (Project URL)</label>
+    <input id="cUrl" placeholder="https://xxxx.supabase.co">
+    <label>المفتاح العام (anon / publishable key)</label>
+    <input id="cKey" placeholder="eyJ... أو sb_publishable_...">
+    <label>رقم المحل (اختياري)</label>
+    <input id="cShop" placeholder="shop uuid">
+    <button class="btn" id="saveCfg">حفظ</button>
+  </section>
+
+  <!-- mode choice -->
+  <section id="vModes" class="hide">
+    <p class="lead">وش تبغى تسوي بالجوال؟</p>
+    <div class="modes">
+      <button class="mode" data-mode="repair"><div class="ic">🔧</div><h2>صيانة</h2><p>نفحصه ونطلع لك الأعطال وأسعار التصليح</p></button>
+      <button class="mode" data-mode="buy"><div class="ic">🛒</div><h2>أبغى أشتري</h2><p>نفحص الجوال ونعطيك سعره العادل</p></button>
+      <button class="mode" data-mode="sell"><div class="ic">💰</div><h2>أبغى أبيع</h2><p>نفحص جوالك ونقول لك كم يسوى</p></button>
+    </div>
+  </section>
+
+  <!-- waiting -->
+  <section id="vWait" class="hide wait">
+    <div class="pulse">🔌</div>
+    <h2 id="waitTitle">وصّل الآيفون بالكيبل</h2>
+    <p class="lead" id="waitSub">افتح قفل الجوال واضغط «وثوق» (Trust) إذا طلب</p>
+  </section>
+
+  <!-- result -->
+  <section id="vResult" class="hide">
+    <div id="blocked" class="banner hide"></div>
+    <div class="card"><h3>الجهاز</h3><div class="grid" id="devGrid"></div></div>
+    <div class="card"><h3>البطارية</h3><div id="battery"></div></div>
+    <div class="card"><h3>نتيجة الفحص</h3><div id="issues"></div></div>
+    <div class="card flags-card"><h3>فحص يدوي سريع (اضغط على أي عطل تلاحظه)</h3><div class="flags" id="flags"></div></div>
+    <div class="card"><h3 id="priceTitle">السعر</h3><div id="price"></div></div>
+    <div class="btns">
+      <button class="btn" id="printBtn">طباعة / PDF</button>
+      <button class="btn sec" id="waBtn">إرسال واتساب</button>
+      <button class="btn sec" id="againBtn">فحص جديد</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const PARTS_AR={battery:'البطارية',screen:'الشاشة',back_glass:'الظهر',rear_camera:'الكاميرا الخلفية',front_camera:'الكاميرا الأمامية',charging_port:'منفذ الشحن',speaker:'السماعة',microphone:'المايك',face_id:'بصمة الوجه',board_repair:'إصلاح اللوحة'};
+const MODE_AR={repair:'صيانة',buy:'شراء',sell:'بيع'};
+const FLAGS=[
+  {code:'screen_damaged',part:'screen',severity:'high',label_ar:'كسر أو خدوش في الشاشة'},
+  {code:'screen_replaced',part:null,severity:'medium',label_ar:'شاشة غير أصلية'},
+  {code:'back_damaged',part:'back_glass',severity:'medium',label_ar:'كسر في الظهر'},
+  {code:'face_id_fail',part:'face_id',severity:'high',label_ar:'بصمة الوجه لا تعمل'},
+  {code:'camera_fail',part:'rear_camera',severity:'high',label_ar:'الكاميرا الخلفية لا تعمل'},
+  {code:'front_camera_fail',part:'front_camera',severity:'medium',label_ar:'الكاميرا الأمامية لا تعمل'},
+  {code:'camera_replaced',part:null,severity:'medium',label_ar:'كاميرا غير أصلية'},
+  {code:'battery_replaced',part:null,severity:'low',label_ar:'بطارية غير أصلية'},
+  {code:'speaker_fail',part:'speaker',severity:'medium',label_ar:'السماعة لا تعمل'},
+  {code:'mic_fail',part:'microphone',severity:'medium',label_ar:'المايك لا يعمل'},
+  {code:'charging_fail',part:'charging_port',severity:'medium',label_ar:'منفذ الشحن به مشكلة'},
+];
+
+let cfg={};try{cfg=JSON.parse(localStorage.getItem('fahes_cfg')||'{}')}catch(e){}
+let sb=null, current=null, channel=null, poll=null;
+const $=id=>document.getElementById(id);
+const views=['vSettings','vModes','vWait','vResult'];
+const show=v=>views.forEach(x=>$(x).classList.toggle('hide',x!==v));
+const sar=n=>n==null?'—':Number(n).toLocaleString('ar-SA')+' ريال';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function connect(){
+  if(!cfg.url||!cfg.key){$('cUrl').value=cfg.url||'https://hzngiutxdjbkptcvpbhm.supabase.co';show('vSettings');return}
+  sb=supabase.createClient(cfg.url,cfg.key);show('vModes');
+}
+$('saveCfg').onclick=()=>{cfg={url:$('cUrl').value.trim(),key:$('cKey').value.trim(),shop:$('cShop').value.trim()||null};
+  try{localStorage.setItem('fahes_cfg',JSON.stringify(cfg))}catch(e){} connect()};
+$('cfgBtn').onclick=()=>{$('cUrl').value=cfg.url||'';$('cKey').value=cfg.key||'';$('cShop').value=cfg.shop||'';show('vSettings')};
+$('homeBtn').onclick=$('againBtn').onclick=()=>{stop();sb?show('vModes'):connect()};
+
+function stop(){if(channel){sb.removeChannel(channel);channel=null}if(poll){clearInterval(poll);poll=null}}
+
+document.querySelectorAll('.mode').forEach(b=>b.onclick=async()=>{
+  const mode=b.dataset.mode;
+  const {data,error}=await sb.from('scans').insert({mode,status:'pending',shop_id:cfg.shop}).select().single();
+  if(error){alert('خطأ في الاتصال: '+error.message);return}
+  current=data;$('waitTitle').textContent='وصّل الآيفون بالكيبل';$('waitSub').textContent='افتح قفل الجوال واضغط «وثوق» (Trust) إذا طلب';show('vWait');
+  channel=sb.channel('scan-'+data.id).on('postgres_changes',{event:'UPDATE',schema:'public',table:'scans',filter:'id=eq.'+data.id},p=>onScan(p.new)).subscribe();
+  poll=setInterval(async()=>{const r=await sb.from('scans').select('*').eq('id',data.id).single();if(r.data)onScan(r.data)},2500);
+});
+
+function onScan(s){
+  current=s;
+  if(s.status==='scanning'){$('waitTitle').textContent='جاري الفحص…';$('waitSub').textContent='لا تفصل الكيبل'}
+  if(s.status==='failed'){$('waitTitle').textContent='تعذّر قراءة الجهاز';$('waitSub').textContent='افصل الكيبل ووصّله مرة ثانية، وتأكد إن الجوال مفتوح'}
+  if(s.status==='done'){stop();render(s)}
+}
+
+function render(s){
+  show('vResult');
+  const e=s.estimate||{};
+  $('blocked').classList.toggle('hide',!e.blocked);$('blocked').textContent='⚠️ '+(e.blocked_reason||'');
+  const dev=[['الموديل',s.model_name||s.product_type],['السعة',s.storage_gb?s.storage_gb+' GB':'—'],['iOS',s.ios_version],
+    ['الرقم التسلسلي',s.serial_number],['IMEI',s.imei],['التفعيل',s.activation_state==='Activated'?'<span class=ok>مفعّل</span>':'<span class=bad>غير مفعّل</span>'],
+    ['تحديد الموقع',s.find_my_enabled===true?'<span class=bad>مفعّل</span>':s.find_my_enabled===false?'<span class=ok>مقفل</span>':'—'],['نوع العملية',MODE_AR[s.mode]]];
+  $('devGrid').innerHTML=dev.map(([k,v])=>`<div class=kv><b>${k}</b><span>${k==='التفعيل'||k==='تحديد الموقع'?v:esc(v??'—')}</span></div>`).join('');
+  const h=s.battery_health_pct, col=h==null?'var(--mut)':h>=85?'var(--acc)':h>=80?'var(--warn)':'var(--bad)';
+  $('battery').innerHTML=`<div class=grid>
+    <div class=kv><b>الصحة</b><span style="color:${col}">${h==null?'—':Math.round(h)+'%'}</span><div class=bar><i style="width:${h||0}%;background:${col}"></i></div></div>
+    <div class=kv><b>دورات الشحن</b><span>${s.battery_cycle_count??'—'}</span></div>
+    <div class=kv><b>السعة الحالية / الأصلية</b><span>${s.battery_max_mah??'—'} / ${s.battery_design_mah??'—'} mAh</span></div>
+    <div class=kv><b>الحرارة</b><span>${s.battery_temperature_c!=null?s.battery_temperature_c+'°':'—'}</span></div></div>`;
+  const iss=s.issues||[];
+  $('issues').innerHTML=iss.length?iss.map(i=>`<div class=issue><i class=dot style="background:${i.severity==='high'?'var(--bad)':i.severity==='medium'?'var(--warn)':'var(--blue)'}"></i><div>${esc(i.label_ar)}</div></div>`).join('')
+    :'<div class=ok style="font-size:18px">✅ ما لقينا أي عطل في الفحص التلقائي</div>';
+  const on=new Set(((s.raw||{}).parts_flags||[]).map(f=>f.code));
+  $('flags').innerHTML=FLAGS.map(f=>`<button class="flag ${on.has(f.code)?'on':''}" data-code="${f.code}">${f.label_ar}</button>`).join('');
+  document.querySelectorAll('.flag').forEach(b=>b.onclick=()=>toggleFlag(b.dataset.code));
+  renderPrice(s.mode,e);
+}
+
+function renderPrice(mode,e){
+  if(e.error){$('price').innerHTML=`<div class=warn>${esc(e.error)}</div>`;return}
+  if(mode==='repair'){
+    $('priceTitle').textContent='تكلفة الصيانة المتوقعة';
+    const items=e.items||[];
+    $('price').innerHTML=items.length?items.map(i=>`<div class=row><span>${PARTS_AR[i.part]||i.part}</span><span>${i.min==null?esc(i.note):sar(i.min)+' – '+sar(i.max)}</span></div>`).join('')+
+      `<div class=price>${sar(e.total_min)} – ${sar(e.total_max)}</div><div style="color:var(--mut)">السعر النهائي يحدده المحل داخل هذا النطاق</div>`
+      :'<div class=ok>لا يحتاج صيانة حسب الفحص</div>';
+  }else{
+    $('priceTitle').textContent=mode==='buy'?'السعر العادل للشراء':'السعر العادل لجوالك';
+    const d=(e.deductions||[]).map(x=>`<div class=row><span>${esc(x.label_ar)}</span><span class=bad>-${Number(x.percent)}%</span></div>`).join('');
+    $('price').innerHTML=`<div class=row><span>سعر السوق (حالة ممتازة)</span><span>${sar(e.market_price)}</span></div>${d}
+      <div class=price>${sar(e.fair_price)}</div>
+      ${e.repair_needed_max>0?`<div style="color:var(--mut)">يحتاج صيانة تقريباً ${sar(e.repair_needed_min)} – ${sar(e.repair_needed_max)}</div>`:''}`;
+  }
+}
+
+async function toggleFlag(code){
+  const raw=current.raw||{};let flags=raw.parts_flags||[];
+  flags=flags.some(f=>f.code===code)?flags.filter(f=>f.code!==code):[...flags,FLAGS.find(f=>f.code===code)];
+  const {error}=await sb.from('scans').update({raw:{...raw,parts_flags:flags}}).eq('id',current.id);
+  if(error){alert(error.message);return}
+  await sb.rpc('fahes_estimate',{p_scan_id:current.id});
+  const r=await sb.from('scans').select('*').eq('id',current.id).single();if(r.data){current=r.data;render(r.data)}
+}
+
+$('printBtn').onclick=()=>window.print();
+$('waBtn').onclick=()=>{
+  const s=current,e=s.estimate||{};
+  let t=`تقرير فاحص 📱\n${s.model_name||s.product_type} ${s.storage_gb||''}GB\nالبطارية: ${s.battery_health_pct!=null?Math.round(s.battery_health_pct)+'%':'—'} | دورات: ${s.battery_cycle_count??'—'}\n\nالنتيجة:\n`;
+  t+=(s.issues||[]).map(i=>'• '+i.label_ar).join('\n')||'• لا توجد أعطال';
+  t+=s.mode==='repair'?`\n\nتكلفة الصيانة المتوقعة: ${sar(e.total_min)} – ${sar(e.total_max)}`:`\n\nالسعر العادل: ${sar(e.fair_price)}`;
+  t+=`\n\nرقم الفحص: ${s.id.slice(0,8)}`;
+  window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
+};
+
+connect();
+</script>
+</body>
+</html>
